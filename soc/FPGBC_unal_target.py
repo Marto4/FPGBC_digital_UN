@@ -12,8 +12,11 @@
 #
 # Adaptado para FPGBC unal
 #
-from migen import *
 
+from pathlib import Path
+
+from migen import *
+from migen.genlib.resetsync import AsyncResetSynchronizer
 from litex.gen import *
 
 from litex.soc.cores.clock.gowin_gw2a import GW2APLL
@@ -25,12 +28,15 @@ from litex.soc.cores.gpio import GPIOIn
 from litex.soc.cores.ram.gowin_hyperram import GowinHyperRAM
 
 import FPGBC_unal_platform
-from femtorv32_intermissum import FemtoRVIntermissumIRQ
+from femtorv32_intermissum import FemtoRVIntermissumIRQ #Loads local version
+from FPGBC_pantalla.gateware.cores.hyperram import SiPPSRAM
+from FPGBC_pantalla.gateware.cores.video_mipi import VideoGowinMIPIDSIPHY, mipi_dsi_timings
+
 
 # CRG ----------------------------------------------------------------------------------------------
 
 class _CRG(LiteXModule):
-    def __init__(self, platform, sys_clk_freq, with_hyperram, hyperram_clk_ratio="4:1"):
+    def __init__(self, platform, sys_clk_freq,with_video, with_hyperram, hyperram_clk_ratio="2:1"):
         self.rst      = Signal()#Litex resuelve por detras
         self.cd_sys   = ClockDomain()
         self.cd_por   = ClockDomain()
@@ -46,25 +52,34 @@ class _CRG(LiteXModule):
         self.comb += por_done.eq(por_count == 0)
         self.sync.por += If(~por_done, por_count.eq(por_count - 1))
 
-        # PLL
-        self.pll = pll = GW2APLL(devicename=platform.devicename, device=platform.device)
-        self.comb += pll.reset.eq(~rst_n | self.rst)
-        pll.register_clkin(clk40, 40e6)
-        pll.create_clkout(self.cd_sys, sys_clk_freq)
+        reset = Signal()
+        self.comb += reset.eq(~por_done| ~rst_n | self.rst)
 
+        # PLL
+        self.sys_pll = sys_pll = GW2APLL(devicename=platform.devicename, device=platform.device)
+        self.comb += sys_pll.reset.eq(reset)
+        sys_pll.register_clkin(clk40, 40e6)
+        sys_pll.create_clkout(self.cd_sys, sys_clk_freq)
         # HyperRAM Clock.
         # El PHY de HyperRAM corre en sys4x con clk_ratio="4:1" y en sys2x con "2:1".
         if with_hyperram:
             if hyperram_clk_ratio == "4:1":
                 self.cd_sys4x = ClockDomain()
-                pll.create_clkout(self.cd_sys4x, 4*sys_clk_freq)
+                sys_pll.create_clkout(self.cd_sys4x, 4*sys_clk_freq)
             elif hyperram_clk_ratio == "2:1":
                 self.cd_sys2x = ClockDomain()
-                pll.create_clkout(self.cd_sys2x, 2*sys_clk_freq)
+                sys_pll.create_clkout(self.cd_sys2x, 2*sys_clk_freq)
             else:
                 raise ValueError(f"Unsupported HyperRAM clock ratio: {hyperram_clk_ratio}")
-
-
+        if with_video:
+            self.video_pll = video_pll = GW2APLL(devicename=platform.devicename, device=platform.device)
+            self.comb += video_pll.reset.eq(reset)
+            video_pll.register_clkin(clk40, 40e6)
+            self.cd_mipi_hs = ClockDomain(name="mipi_hs")
+            video_pll.create_clkout(self.cd_mipi_hs, 220e6,with_reset=False)
+            self.cd_mipi_byte = ClockDomain(name="mipi_byte")
+            video_pll.create_clkout(self.cd_mipi_byte, 55e6,with_reset=False)
+            self.specials += AsyncResetSynchronizer(self.cd_mipi_byte,~video_pll.locked | reset)
 # BaseSoC ------------------------------------------------------------------------------------------
 
 class BaseSoC(SoCCore):
@@ -72,6 +87,7 @@ class BaseSoC(SoCCore):
         with_spi_flash       = False,
         with_game_buttons = False,
         with_volume_buttons = False,
+        video = "",
         **kwargs):
 
         platform = FPGBC_unal_platform.Platform(toolchain=toolchain)
@@ -81,7 +97,7 @@ class BaseSoC(SoCCore):
         with_hyperram = not kwargs.get("integrated_main_ram_size", 0)
         hyperram_clk_ratio = "2:1"
 
-        self.crg = _CRG(platform, sys_clk_freq, with_hyperram, hyperram_clk_ratio)
+        self.crg = _CRG(platform, sys_clk_freq, video != "", with_hyperram, hyperram_clk_ratio)
 
         # SoCCore ----------------------------------------------------------------------------------
         class GB_Link_UART_Pads:
@@ -111,13 +127,53 @@ class BaseSoC(SoCCore):
             hyperram_pads.rst_n  = platform.request("O_psram_reset_n")
             hyperram_pads.dq     = platform.request("IO_psram_dq")
             hyperram_pads.rwds   = platform.request("IO_psram_rwds")
-            self.hyperram = GowinHyperRAM(hyperram_pads, sys_clk_freq=sys_clk_freq, clk_ratio=hyperram_clk_ratio)
+            self.hyperram = SiPPSRAM(hyperram_pads, sys_clk_freq=sys_clk_freq, clk_ratio=hyperram_clk_ratio)
             #Por que se usa ese clk ratio? Por velocidad, se puede acceder a los datos de la ram antes de que el procesador los necesite
             self.bus.add_slave("main_ram", slave=self.hyperram.bus, region=SoCRegion(origin=self.mem_map["main_ram"], size=4 * MEGABYTE, mode="rwx"))
         
         #La ram correcta es PSRAM https://github.com/YosysHQ/apicula/issues/332
         # que considerando instrucciones y datos de 32 bits se considera un _tamaño_ de $\frac{64e6}{8} \frac{1}{2} = 4MB$,
+        # ^ puede que esto sea mentira y solo se esta usando uno de los canales que tiene la PSRAM, tiene 2 
         
+        # MIPI DSI ----------------------------------------------------------------------------------
+        FB_OFFSET = 0x003C0000            # Misma reserva que el diagnóstico validado.
+        video_timings="360x360@63Hz"
+        if video and with_hyperram :
+            name, timings = mipi_dsi_timings(video_timings)
+            hres = timings["h_active"]
+            self.video_phy = VideoGowinMIPIDSIPHY(
+                platform,platform.request("mipi_dsi"),
+                sys_clock_domain="sys",
+                lock=self.crg.video_pll.locked,
+                hres=hres,
+                scale=720//hres,
+                panel_ctrl  = platform.request("panel_ctrl_out"),
+                backlight   = platform.request("backlight"),
+            )
+            self.video_phy.add_csr()
+        if video == "framebuffer":
+            self.add_video_framebuffer(
+                phy          = self.video_phy,
+                timings      = (name, timings),
+                clock_domain = "mipi_byte",
+                format       = "rgb565",
+                fifo_depth   = 2048,
+                region_name  = "main_ram",
+                base         = self.mem_map["main_ram"] + FB_OFFSET,
+            )
+            #if fb_autostart:
+                # Sin host/firmware: arrancar el DMA con la base por defecto.
+            #    self.video_framebuffer.dma._enable.storage.reset = Constant(1)
+        elif video == "terminal":
+            self.add_video_terminal(
+                phy=self.video_phy,
+                timings=(name,timings),
+                clock_domain="mipi_byte"
+            )
+        elif video == "colorbars":
+            self.add_video_colorbars(phy=self.video_phy, timings=(name, timings),
+                                     clock_domain="mipi_byte")
+
         # Buttons ----------------------------------------------------------------------------------
         if with_game_buttons:
             self.game_buttons = GPIOIn(pads=platform.request("game_buttons_n"),with_irq=self.irq.enabled)
@@ -140,12 +196,12 @@ def main():
     #parser.add_argument("--with-gb-link-uart",action="store_true",default=True,help="UART via GB Link Port")
     parser.add_target_argument("--with-game-buttons", action="store_true", help="Habilitar botones de juego")
     parser.add_target_argument("--with-volume-buttons", action= "store_true", help="Habilitar botones de volumen")
-    
+    parser.add_argument("--video", choices=("framebuffer", "colorbars","terminal"), default="colorbars")
     parser.set_defaults(
         cpu_type="femtorv",
         cpu_variant="intermissum",#Soporte para interrupciones, no tiene soporte por parte de LiteX
         toolchain="apicula",
-        integrated_main_ram_size = 0x4000,#16KiB ~16KB
+        #integrated_main_ram_size = 0x4000,#16KiB ~16KB
         with_game_buttons = True
         )
     args = parser.parse_args()
@@ -155,6 +211,7 @@ def main():
         #with_spi_flash       = args.with_spi_flash,
         with_game_buttons = args.with_game_buttons,
         with_volume_buttons = args.with_volume_buttons, 
+        video = args.video,
         **parser.soc_argdict
     )
 

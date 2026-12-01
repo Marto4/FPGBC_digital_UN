@@ -71,17 +71,21 @@ curl -fsSL https://pixi.sh/install.sh | sh
 
 2. Copiar este repositorio y entrar a la carpeta
 ```bash
-git clone https://github.com/digital-un-2026-2/FPGBC_digital_UN.git
+git clone ----recurse-submodules https://github.com/digital-un-2026-2/FPGBC_digital_UN.git
 cd FPGBC_digital_UN
 ```
+2.1. Si ya tenias el repositorio y necesitas actualizar los submodulos
 
-3. Instalar el espacio de trabajo
+```bash
+git submodule update --init --recursive
+```
+3. Instalar el espacio de trabajo, si se cambio algo y tienes el repositorio actualizado se hace casi automático.
 ```bash
 [ FPGBC_digital_UN]$ pixi install
 ```
-4. Configurar el entorno: se descarga el RISC-V toolchain, se compila nextpnr (algunos minutos, requiere `git` y conexión a internet), se pide **autorización** para agregar las reglas udev para acceder al usb, también se añade un comando para activar el entorno desde cualquier lugar[^shellnote]. 
+4. Configurar el entorno: se descarga el RISC-V toolchain, se compila nextpnr (algunos minutos, requiere `git` y conexión a internet), se pide **autorización** para agregar las reglas udev para acceder al usb, también se añade un comando para activar el entorno desde cualquier lugar[^shellnote]. Puede ser necesario volver a ejecutar este comando con algunas actualizaciones del repositorio 
 ```bash
-[ FPGBC_digital_UN]$ pixi run setup-env
+[ FPGBC_digital_UN]$ pixi run setup-env 
 ```
 5. Reinicie o cree otra terminal
 6. Probar que se han instalado las herramientas, se ejecuta un ejemplo de LiteX que conlleva compilación de software, síntesis de hardware y intenta subir a una tarjeta 

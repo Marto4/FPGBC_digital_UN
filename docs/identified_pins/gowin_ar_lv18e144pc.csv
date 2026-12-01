@@ -109,3 +109,4 @@ FPGA Pin Number, Pin Name,Function,Configuration Function, Connected To;
 11,IOL27A/GCLKT_7,I/O,None, Clock 40MHz
 47,IOB14B,I/O,None,Screen Backlight PWM
 46,IOB14A,I/O,None,Power Enable Screen Backlight
+26,,I/O,None,Hard Reset Screen

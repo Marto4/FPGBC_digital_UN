@@ -5,12 +5,23 @@ Repositorio principal para la ingeniería inversa de la [FPGBC](https://funnypla
 <details>
 <summary><h2>Contenido</h2></summary>
 
+- [Guía para el equipo de juego](#guía-para-el-equipo-de-juego)
 - [Arquitectura Propuesta](#arquitectura-propuesta)
 - [Diagrama de conexiones general](#conexiones-general)
 - [Herramientas](#herramientas)
     - [Instalación de herramientas](#instalación-de-herramientas)
     - [Uso de herramientas](#uso-de-las-herramientas)
 </details>
+
+## Guía para el equipo de juego
+
+Si vas a programar un juego en C usando la pantalla MIPI DSI (`--video scene`) y los botones físicos de la FPGBC, sigue la **[Guía de inicio rápido para el equipo de juego](docs/guia_equipo_juego.md)**:
+
+- **SoC con pantalla**: `python3 soc/FPGBC_unal_target.py --video scene --build --load`
+- **Plantilla y demo interactiva**: [`firmware/test/scene/`](firmware/test/scene/) (`make` + `litex_term /dev/ttyUSB0 --kernel=demo.bin`)
+- **Referencia completa de la API gráfica (`gfx.h`)**: [`soc/FPGBC_pantalla/docs/api_grafica.md`](soc/FPGBC_pantalla/docs/api_grafica.md)
+
+---
 
 ## Arquitectura propuesta
 Se propone una arquitectura inspirada fuertemente por la consola [RISCBoy](https://github.com/Wren6991/RISCBoy) desarrollada por Luke Wren adaptada a herramientas diferentes y lo visto en el curso.

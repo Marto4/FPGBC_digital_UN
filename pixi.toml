@@ -42,11 +42,14 @@ cmake = ">=3.25"
 cxx-compiler = "*"
 libboost-devel = "*"
 eigen = "*"
+mcp = ">=2.3.0,<3"
 
 #Paquetes de Python desde Git
 [pypi-dependencies]
 migen = { git = "https://github.com/m-labs/migen.git", branch = "master" }
-litex = { git = "https://github.com/enjoy-digital/litex.git", branch = "master" }
+# Fijado a un commit (no `branch`) para que `pixi update` no lo mueva sin aviso.
+# Necesita incluir el PR #2811 (burst_boundary en GowinHyperRAM), ver README "PSRAM como main_ram".
+litex = { git = "https://github.com/enjoy-digital/litex.git", rev = "3a534cf553d82180e052693868dba7d2694b5614" }
 litex-boards = { git = "https://github.com/litex-hub/litex-boards.git", branch = "master" }
 # apycula con los pines internos de la PSRAM del GW2AR-18 eLQFP144P
 # (generado con scripts/apycula_psram/make_wheel.py). nextpnr ya no viene de

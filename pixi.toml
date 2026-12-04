@@ -42,6 +42,7 @@ cmake = ">=3.25"
 cxx-compiler = "*"
 libboost-devel = "*"
 eigen = "*"
+mcp = ">=2.3.0,<3"
 
 #Paquetes de Python desde Git
 [pypi-dependencies]

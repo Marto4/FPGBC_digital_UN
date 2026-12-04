@@ -117,6 +117,15 @@ La PSRAM integrada en el GW2AR-18 (eLQFP144P) se conecta a la FPGA por pines int
 ```
   Luego se actualiza la ruta en `pixi.toml` y se ejecuta `pixi install` y `pixi run build-nextpnr`.
 
+### PSRAM como `main_ram`: límite de bursts en LiteX
+**Síntoma:** con la PSRAM como `main_ram` (`GowinHyperRAM`), la BIOS funciona y pasan `mem_test`, `mem_speed` y la verificación por `crc` del firmware cargado. Sin embargo, cualquier firmware cargado con `serialboot` (incluido `litex_bare_metal_demo`) se cuelga o reinicia la BIOS justo después de `Liftoff!`.
+
+**Causa:** el core `hyperbus.py` de LiteX encadena en un mismo burst las lecturas y escrituras a direcciones consecutivas. En la PSRAM interna de Gowin, un burst que cruza una frontera de 32 bytes devuelve datos incorrectos. Al ejecutar código desde la PSRAM, el CPU lee instrucciones consecutivas que forman ese burst, y al pasar de un bloque de 32 B al siguiente recibe instrucciones erróneas. El memtest no lo detecta porque corre desde la ROM y FemtoRV (sin caché) casi nunca genera bursts. En cambio, un bucle de menos de 32 B ejecutado desde la PSRAM sí funciona.
+
+**Solución en LiteX:** [enjoy-digital/litex#2811](https://github.com/enjoy-digital/litex/pull/2811) (merge `d2239f3b`, relacionado con el issue [#2802](https://github.com/enjoy-digital/litex/issues/2802)) agrega el parámetro `burst_boundary` al core HyperRAM, que impide continuar un burst al pasar a un nuevo bloque. `GowinHyperRAM` ahora lo usa con `burst_boundary=32`. El cambio es solo de gateware, no afecta el software (`libbase`) y no cambia la velocidad medida con `mem_speed` (5.0 MiB/s escritura, 3.4 MiB/s lectura).
+
+Por eso `pixi.toml` fija LiteX a un commit que incluye ese PR. Con una versión anterior, la alternativa es `GowinHyperRAM(..., with_bursting=False)`, que resulta más lenta.
+
 ## Prueba de SoC mínimo
 1. Verificar conexiones físicas
 ```

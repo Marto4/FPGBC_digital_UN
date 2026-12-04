@@ -169,7 +169,7 @@ environments:
       - conda: https://conda.anaconda.org/conda-forge/noarch/sysroot_linux-64-2.28-h4ee821c_9.conda
       - conda: https://conda.anaconda.org/conda-forge/noarch/tzdata-2026e-h5d301ff_0.conda
       - pypi: ./vendor/apycula-0.36+psram.dsi-py3-none-any.whl
-      - pypi: git+https://github.com/enjoy-digital/litex.git?branch=master#5ac59f5ee3775a136401e34cc4d1ec55f4fb3e09
+      - pypi: git+https://github.com/enjoy-digital/litex.git?rev=3a534cf553d82180e052693868dba7d2694b5614#3a534cf553d82180e052693868dba7d2694b5614
       - pypi: git+https://github.com/litex-hub/litespi.git?branch=master#1efda7b0ffe48068239e9a3b559d29c94c83fcf2
       - pypi: git+https://github.com/litex-hub/litex-boards.git?branch=master#c7056065097338bd943f54195dbe27a7548ef4d2
       - pypi: git+https://github.com/litex-hub/pythondata-cpu-vexriscv.git?branch=master#642ecfed1c84460555d6d803d660cc60cfc1ecb6
@@ -2580,7 +2580,7 @@ packages:
   - hypothesis ; extra == 'fuzz'
   - pytest ; extra == 'fuzz'
   requires_python: '>=3.9'
-- pypi: git+https://github.com/enjoy-digital/litex.git?branch=master#5ac59f5ee3775a136401e34cc4d1ec55f4fb3e09
+- pypi: git+https://github.com/enjoy-digital/litex.git?rev=3a534cf553d82180e052693868dba7d2694b5614#3a534cf553d82180e052693868dba7d2694b5614
   name: litex
   version: '2026.8'
   requires_dist:

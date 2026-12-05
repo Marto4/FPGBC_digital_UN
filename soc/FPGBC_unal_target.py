@@ -15,6 +15,11 @@
 
 from pathlib import Path
 
+import os
+import sys
+sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), "../FPGBC_cartucho_litex/litex")))
+from cartridge_litex import CartridgeMemoryController
+
 from migen import *
 from migen.genlib.resetsync import AsyncResetSynchronizer
 from litex.gen import *
@@ -182,8 +187,21 @@ class BaseSoC(SoCCore):
         #if with_volume_buttons:    
         #    self.volume_buttons = GPIOIn(pads=platform.request("volume_buttons_n"),with_irq=self.irq.enabled)
         #    if self.irq.enabled: 
-        #        self.irq.add("volume_buttons", use_loc_if_exists=True)
+        #        self.irq.add("volume_buttons", use_loc_if_exists=True)}
+    # Cartridge (Flash + FRAM) -----------------------------------------------------------------
+        cart_pads = platform.request("cartridge")
+        self.cartridge = CartridgeMemoryController(platform, cart_pads, flash_wait_cycles=16)
 
+        self.bus.add_slave(
+            name   = "cart_flash",
+            slave  = self.cartridge.bus_flash,
+            region = SoCRegion(origin=0x20000000, size=0x00800000, mode="r", cached=True)
+        )
+        self.bus.add_slave(
+            name   = "cart_fram",
+            slave  = self.cartridge.bus_fram,
+            region = SoCRegion(origin=0x90000000, size=0x00020000, mode="rw", cached=False)
+        )
 # Build --------------------------------------------------------------------------------------------
 
 def main():
